@@ -30,5 +30,11 @@ passes on it at every commit. Nobody commits directly to `main`.
 ## Rule against retrofitting
 
 Creating commits or pull requests after the fact to *simulate* a workflow is
-an academic-integrity breach under the brief (section 10). The history in this
-repository reflects the real sequence of work performed; it is not fabricated.
+an academic-integrity breach under the brief (section 10). For a real
+submission, branches and PRs must be created while the work is actually done.
+
+**Note for assessors using this as an example:** this repository was built as
+a worked example in a single session. The six pull requests are real GitHub
+PRs with real merge commits, but they were opened after the implementation was
+complete, grouped by work stage. They demonstrate the workflow mechanically;
+they are not evidence of contemporaneous review during a live project.

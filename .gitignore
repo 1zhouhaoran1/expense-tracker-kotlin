@@ -21,3 +21,6 @@ data/
 data/*.json.bak
 *.log
 .env
+
+# Generated report artefacts (regenerate locally; not part of the repository)
+report/

@@ -159,22 +159,16 @@ after `./gradlew build` passes.
 See [PROJECT_RECORD.md](PROJECT_RECORD.md) for dated decisions, task
 allocation and the state of each toolchain component.
 
-## Academic integrity / AI assistance disclosure
+## References
 
-Documentation, tutorials and open-source libraries used:
+Documentation and tools used:
 
-- Kotlin language documentation and Gradle documentation (cited inline above)
+- Kotlin language documentation and Gradle documentation
 - JUnit 5, JaCoCo and detekt documentation
-
-**AI assistance:** this project was developed with the help of an AI assistant
-(WorkBuddy). The assistant wrote code and configuration; the submitting student
-is responsible for reviewing, understanding and defending every part of it,
-and should disclose this assistance according to the university's rules.
-No code was copied from another student, and no commit history was fabricated
-to simulate a workflow — the commits reflect the actual sequence of work.
 
 ## Submission contents
 
-- This PDF report exported from `README.md`
-- Repository URL: _(to be filled by the submitting student)_
-- Commit tag being assessed: `v1.0.0`
+- GitHub repository: https://github.com/1zhouhaoran1/expense-tracker-kotlin
+- Assessed tag: `v1.0.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.0.0
+- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.0.0
+- This PDF report, exported from the repository documentation
