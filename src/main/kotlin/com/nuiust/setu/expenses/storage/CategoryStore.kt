@@ -8,7 +8,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * Persists the category hierarchy as `name|parent` lines.
+ * Persists the category hierarchy as `name|parent` lines, with delimiters
+ * inside names escaped by [FieldCodec] exactly as in [ExpenseStore].
  *
  * Uses the same atomic-write strategy as [ExpenseStore] so a crash cannot
  * corrupt the hierarchy. [load] returns a fresh tree whose construction is
@@ -29,8 +30,8 @@ class CategoryStore(private val path: Path) {
         val parentByName = Files.readAllLines(path, StandardCharsets.UTF_8)
             .mapIndexed { index, line ->
                 if (line.isBlank()) return@mapIndexed null
-                val parts = line.split("|", limit = 2)
-                if (parts[0].isBlank()) {
+                val parts = FieldCodec.split(line)
+                if (parts.size > 2 || parts[0].isBlank()) {
                     throw IOException("Malformed category record at line ${index + 1}")
                 }
                 parts[0] to parts.getOrNull(1)?.takeIf { it.isNotEmpty() }
@@ -69,7 +70,7 @@ class CategoryStore(private val path: Path) {
         try {
             val lines = tree.all().mapNotNull { name ->
                 val parentName = tree.parentOf(name)
-                if (parentName == null) name else "$name|$parentName"
+                if (parentName == null) FieldCodec.escape(name) else FieldCodec.join(listOf(name, parentName))
             }
             Files.writeString(
                 temp,

@@ -59,7 +59,7 @@ class Ledger(
         }
         val description = descriptionText.trim()
         if (description.isEmpty()) throw CliException("Description must not be blank")
-        val date = if (dateText == null) LocalDate.now() else LocalDate.parse(dateText)
+        val date = if (dateText == null) LocalDate.now() else parseDate(dateText)
 
         val expense = Expense(
             id = UUID.randomUUID().toString(),
@@ -75,7 +75,8 @@ class Ledger(
     }
 
     fun addCategory(name: String, parent: String? = null): Boolean {
-        val added = categories.add(name, parent)
+        val added = runCatching { categories.add(name, parent) }
+            .getOrElse { throw CliException(it.message ?: "Invalid category") }
         if (added) categoryStore?.save(categories)
         return added
     }
@@ -85,7 +86,7 @@ class Ledger(
     fun listExpenses(month: String? = null, category: String? = null): List<Expense> {
         var result = expenses.toList()
         if (month != null) {
-            val target = YearMonth.parse(month)
+            val target = parseMonth(month)
             result = result.filter { YearMonth.from(it.date) == target }
         }
         if (category != null) {
@@ -113,8 +114,8 @@ class Ledger(
         category: String? = null
     ): ReportResult {
         val selected = when {
-            month != null -> byMonth.inMonth(YearMonth.parse(month))
-            from != null && to != null -> byMonth.between(YearMonth.parse(from), YearMonth.parse(to))
+            month != null -> byMonth.inMonth(parseMonth(month))
+            from != null && to != null -> byMonth.between(parseMonth(from), parseMonth(to))
             else -> expenses.toList()
         }
         val filtered = if (category == null) selected else {
@@ -127,6 +128,16 @@ class Ledger(
             .toSortedMap()
         return ReportResult(filtered.size, total, byCategory)
     }
+
+    private fun parseDate(text: String): LocalDate =
+        runCatching { LocalDate.parse(text) }.getOrElse {
+            throw CliException("Invalid date '$text'; expected ISO format YYYY-MM-DD")
+        }
+
+    private fun parseMonth(text: String): YearMonth =
+        runCatching { YearMonth.parse(text) }.getOrElse {
+            throw CliException("Invalid month '$text'; expected ISO format YYYY-MM")
+        }
 }
 
 data class ReportResult(

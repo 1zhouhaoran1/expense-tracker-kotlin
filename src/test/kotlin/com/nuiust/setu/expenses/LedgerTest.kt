@@ -81,4 +81,34 @@ class LedgerTest {
         val reloaded = ledger()
         assertTrue(reloaded.categories().contains("pets"))
     }
+
+    @Test
+    fun `reports unknown parent as a CLI error, not an unexpected crash`() {
+        // Regression: CategoryTree's require() used to leak through Main as
+        // "Unexpected error" (exit 1) instead of an actionable CLI error (exit 2).
+        val ledger = ledger()
+        assertThrows(CliException::class.java) {
+            ledger.addCategory("snacks", "no-such-parent")
+        }
+    }
+
+    @Test
+    fun `rejects invalid date and month at the service boundary`() {
+        val ledger = ledger()
+        assertThrows(CliException::class.java) {
+            ledger.addExpense("1.00", "food", "bad date", "2026-02-30")
+        }
+        assertThrows(CliException::class.java) { ledger.report(month = "2026-13") }
+        assertThrows(CliException::class.java) { ledger.listExpenses(month = "not-a-month") }
+    }
+
+    @Test
+    fun `persists a category whose name contains a pipe across reload`() {
+        val ledger = ledger()
+        ledger.addExpense("9.99", "home|garden", "hose", "2026-03-05")
+        val reloaded = ledger()
+        assertTrue(reloaded.categories().contains("home|garden"))
+        assertEquals(1, reloaded.listExpenses(category = "home|garden").size)
+        assertEquals("9.99", reloaded.report(month = "2026-03").total.toDecimalString())
+    }
 }

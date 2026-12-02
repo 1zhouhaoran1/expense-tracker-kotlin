@@ -74,11 +74,33 @@ teaching week in which each part of the work belongs.
 - **Deliverables:** PDF exported from `README.md`, repository URL, tag `v1.0.0`
   and the matching GitHub Release.
 - **Demonstration plan (10 minutes):**
-  1. Show the branching model, the six merged PRs and the commit history (2 min).
+  1. Show the branching model, the seven merged PRs and the commit history (2 min).
   2. Run `./gradlew build` from a clean clone (3 min).
   3. Run `add`, `list` and `report` live, showing persisted data (3 min).
   4. Show the JaCoCo and detekt reports and explain the suppressions (2 min).
 - **State:** ready for submission and demonstration.
+
+## Update pass — hardening (v1.1.0)
+
+- **Method:** after fixing two bugs in Week 5, the same *classes* of defect
+  were audited across the whole codebase rather than stopping at the two
+  instances: persistence-format ambiguity and unhandled error paths.
+- **Bug found and fixed:** `CategoryStore` wrote `name|parent` lines without
+  escaping, while `ExpenseStore` escaped its fields. A category name
+  containing `|` was silently split into name and parent on reload. The
+  escape/split logic is now a shared `FieldCodec` used by both stores, so the
+  format cannot drift between them. Regression tests cover `|`, `\` and
+  newline in names.
+- **Bug found and fixed:** `category --parent <unknown>` leaked a domain
+  `IllegalArgumentException` through `Main` as "Unexpected error" (exit 1).
+  `Ledger.addCategory` now translates it into a `CliException` (exit 2) with
+  an actionable message, consistent with the other validation paths.
+- **Bug found and fixed:** date/month strings were validated only in the CLI
+  parser; direct `Ledger` callers hit raw `DateTimeParseException`s. The
+  service now rejects them with CLI-style messages at its own boundary.
+- **Result:** 46 tests (5 new regression tests), 74.7% instruction coverage,
+  detekt 0 findings, `./gradlew clean build` green. Merged through PR #7 and
+  tagged `v1.1.0`.
 
 ## Known limitation of this example
 
