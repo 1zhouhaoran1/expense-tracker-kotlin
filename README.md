@@ -57,7 +57,7 @@ environment variable (used by tests to stay isolated).
 ### Useful verification tasks
 
 ```bash
-./gradlew test                       # 41 JUnit 5 tests
+./gradlew test                       # 46 JUnit 5 tests
 ./gradlew jacocoTestReport           # HTML + XML coverage report
 ./gradlew jacocoTestCoverageVerification  # enforces >= 60% instruction coverage
 ./gradlew detekt                     # static analysis
@@ -101,8 +101,8 @@ Measured on JDK 21 / Gradle 8.10.2 (see `build/reports` for full output):
 
 | Check | Result |
 |---|---|
-| `./gradlew test` | 41 tests, all passing |
-| JaCoCo instruction coverage | 72.9% (gate: ≥ 60%) |
+| `./gradlew test` | 46 tests, all passing |
+| JaCoCo instruction coverage | 74.7% (gate: ≥ 60%) |
 | `./gradlew detekt` | 0 findings |
 | `./gradlew build` | SUCCESS from a clean clone |
 
@@ -169,6 +169,6 @@ Documentation and tools used:
 ## Submission contents
 
 - GitHub repository: https://github.com/1zhouhaoran1/expense-tracker-kotlin
-- Assessed tag: `v1.0.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.0.0
-- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.0.0
+- Assessed tag: `v1.1.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.1.0
+- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.1.0
 - This PDF report, exported from the repository documentation

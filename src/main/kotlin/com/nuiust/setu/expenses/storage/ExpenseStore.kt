@@ -42,20 +42,20 @@ class ExpenseStore(private val path: Path) {
         }
     }
 
-    private fun serialize(expense: Expense): String = listOf(
-        expense.id,
-        expense.date.toString(),
-        expense.amount.toDecimalString(),
-        expense.category,
-        expense.description
-    ).joinToString("|") { field ->
-        field.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n")
-    }
+    private fun serialize(expense: Expense): String = FieldCodec.join(
+        listOf(
+            expense.id,
+            expense.date.toString(),
+            expense.amount.toDecimalString(),
+            expense.category,
+            expense.description
+        )
+    )
 
     @Suppress("ThrowsCount") // each malformed-record case gets a specific message
     private fun parseLine(line: String, lineNumber: Int): Expense {
         if (line.isBlank()) throw IOException("Blank line at line $lineNumber is not allowed")
-        val fields = split(line)
+        val fields = FieldCodec.split(line)
         if (fields.size != 5) {
             throw IOException("Malformed record at line $lineNumber: expected 5 fields, got ${fields.size}")
         }
@@ -68,32 +68,5 @@ class ExpenseStore(private val path: Path) {
                 description = fields[4]
             )
         }.getOrElse { throw IOException("Invalid record at line $lineNumber: ${it.message}", it) }
-    }
-
-    /** Splits on unescaped pipes and unescapes the field contents. */
-    private fun split(line: String): List<String> {
-        val result = mutableListOf<String>()
-        val current = StringBuilder()
-        var escaped = false
-        for (ch in line) {
-            when {
-                escaped -> {
-                    when (ch) {
-                        'n' -> current.append('\n')
-                        else -> current.append(ch)
-                    }
-                    escaped = false
-                }
-                ch == '\\' -> escaped = true
-                ch == '|' -> {
-                    result.add(current.toString())
-                    current.clear()
-                }
-                else -> current.append(ch)
-            }
-        }
-        if (escaped) throw IOException("Dangling escape character at end of record")
-        result.add(current.toString())
-        return result
     }
 }
