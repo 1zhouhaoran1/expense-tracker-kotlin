@@ -69,6 +69,24 @@ class DataStructuresTest {
         }
     }
 
+    @Test
+    fun `monthly index removes expenses and drops empty buckets`() {
+        val index = MonthlyIndex()
+        val first = expense("2026-01-15", "12.00")
+        val second = expense("2026-01-20", "5.00")
+        index.add(first)
+        index.add(second)
+        index.add(expense("2026-02-10", "8.50"))
+
+        assertTrue(index.remove(first))
+        assertEquals(2, index.size())
+        assertEquals(1, index.inMonth(YearMonth.of(2026, 1)).size)
+
+        assertTrue(index.remove(second))
+        assertEquals(listOf(YearMonth.of(2026, 2)), index.months())
+        assertFalse(index.remove(first))
+    }
+
     private fun expense(date: String, amount: String) = Expense(
         id = date + amount,
         date = LocalDate.parse(date),

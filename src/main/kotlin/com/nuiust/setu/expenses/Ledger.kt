@@ -83,6 +83,29 @@ class Ledger(
 
     fun categories(): List<String> = categories.all()
 
+    /**
+     * Deletes an expense by full id or unique id prefix and persists the
+     * change. The monthly index is updated in the same operation so reports
+     * never include a deleted expense.
+     */
+    @Suppress("ThrowsCount") // each failure mode gets a specific, actionable message
+    fun deleteExpense(idQuery: String): Expense {
+        val query = idQuery.trim().lowercase()
+        if (query.isEmpty()) throw CliException("Expense id must not be blank")
+        val matches = expenses.filter { it.id.lowercase().startsWith(query) }
+        if (matches.isEmpty()) {
+            throw CliException("No expense matches id '$idQuery'. Run 'list' to see expense ids.")
+        }
+        if (matches.size > 1) {
+            throw CliException("Ambiguous id '$idQuery': matches ${matches.size} expenses; use a longer prefix.")
+        }
+        val expense = matches.single()
+        expenses.remove(expense)
+        byMonth.remove(expense)
+        store.save(expenses)
+        return expense
+    }
+
     fun listExpenses(month: String? = null, category: String? = null): List<Expense> {
         var result = expenses.toList()
         if (month != null) {
@@ -90,7 +113,7 @@ class Ledger(
             result = result.filter { YearMonth.from(it.date) == target }
         }
         if (category != null) {
-            val keys = categories.withDescendants(category)
+            val keys = categoryKeys(category)
             result = result.filter { it.category in keys }
         }
         return result.sortedWith(compareBy<Expense> { it.date }.thenBy { it.id })
@@ -98,13 +121,13 @@ class Ledger(
 
     /** Aggregates spend per category, rolling descendants into their parents. */
     fun totalsByCategory(): Map<String, Money> {
-        val totals = mutableMapOf<String, Money>()
+        val buckets = mutableMapOf<String, MutableList<Expense>>()
         expenses.forEach { expense ->
             categories.lineageOf(expense.category).forEach { ancestorOrSelf ->
-                totals[ancestorOrSelf] = (totals[ancestorOrSelf] ?: Money.ZERO) + expense.amount
+                buckets.getOrPut(ancestorOrSelf) { mutableListOf() }.add(expense)
             }
         }
-        return totals.toSortedMap()
+        return buckets.mapValues { (_, list) -> sumAmounts(list) }.toSortedMap()
     }
 
     fun report(
@@ -115,30 +138,55 @@ class Ledger(
     ): ReportResult {
         val selected = when {
             month != null -> byMonth.inMonth(parseMonth(month))
-            from != null && to != null -> byMonth.between(parseMonth(from), parseMonth(to))
+            from != null && to != null -> {
+                val start = parseMonth(from)
+                val end = parseMonth(to)
+                if (start.isAfter(end)) throw CliException("--from must not be after --to")
+                byMonth.between(start, end)
+            }
             else -> expenses.toList()
         }
         val filtered = if (category == null) selected else {
-            val keys = categories.withDescendants(category)
+            val keys = categoryKeys(category)
             selected.filter { it.category in keys }
         }
-        val total = filtered.fold(Money.ZERO) { acc, e -> acc + e.amount }
+        val total = sumAmounts(filtered)
         val byCategory = filtered.groupBy { it.category }
-            .mapValues { (_, list) -> list.fold(Money.ZERO) { acc, e -> acc + e.amount } }
+            .mapValues { (_, list) -> sumAmounts(list) }
             .toSortedMap()
         return ReportResult(filtered.size, total, byCategory)
     }
 
-    private fun parseDate(text: String): LocalDate =
-        runCatching { LocalDate.parse(text) }.getOrElse {
-            throw CliException("Invalid date '$text'; expected ISO format YYYY-MM-DD")
+    /**
+     * Resolves a category filter to itself plus descendants. An unknown name
+     * is an error, not an empty result: a typo must not look like "no spend".
+     */
+    private fun categoryKeys(category: String): List<String> {
+        val key = category.trim().lowercase()
+        if (!categories.contains(key)) {
+            throw CliException("Unknown category '$category'. Run 'categories' to see the available names.")
         }
+        return categories.withDescendants(key)
+    }
 
-    private fun parseMonth(text: String): YearMonth =
-        runCatching { YearMonth.parse(text) }.getOrElse {
-            throw CliException("Invalid month '$text'; expected ISO format YYYY-MM")
-        }
+    /** Sums amounts, translating overflow into an actionable CLI error. */
+    private fun sumAmounts(items: List<Expense>): Money =
+        runCatching { items.fold(Money.ZERO) { acc, e -> acc + e.amount } }
+            .getOrElse { throw CliException("Total exceeds the supported amount range") }
 }
+
+// Stateless parsing helpers live at file level: they use no Ledger state,
+// so they are not methods of the service class.
+
+private fun parseDate(text: String): LocalDate =
+    runCatching { LocalDate.parse(text) }.getOrElse {
+        throw CliException("Invalid date '$text'; expected ISO format YYYY-MM-DD")
+    }
+
+private fun parseMonth(text: String): YearMonth =
+    runCatching { YearMonth.parse(text) }.getOrElse {
+        throw CliException("Invalid month '$text'; expected ISO format YYYY-MM")
+    }
 
 data class ReportResult(
     val count: Int,

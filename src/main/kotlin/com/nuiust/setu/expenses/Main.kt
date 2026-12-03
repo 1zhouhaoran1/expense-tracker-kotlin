@@ -47,7 +47,7 @@ private fun execute(ledger: Ledger, command: Command) {
                 println("No expenses found.")
             } else {
                 items.forEach { e ->
-                    println("${e.date} | ${e.amount.display().padStart(9)} | " +
+                    println("${e.id.take(8)} | ${e.date} | ${e.amount.display().padStart(9)} | " +
                         "${e.category.padEnd(16)} | ${e.description}")
                 }
                 println("Total: ${items.size} expense(s)")
@@ -75,6 +75,10 @@ private fun execute(ledger: Ledger, command: Command) {
                 println("Category ${command.name.lowercase()} already exists")
             }
         }
+        is Command.Delete -> {
+            val removed = ledger.deleteExpense(command.id)
+            println("Deleted expense ${removed.id} (${removed.date}, ${removed.amount.display()})")
+        }
         Command.ListCategories -> {
             ledger.categories().forEach { println(it) }
         }
@@ -91,10 +95,13 @@ private fun printHelp() {
           add --amount 12.34 --category groceries --description "weekly shop" [--date 2026-11-28]
           list [--month 2026-11] [--category food]
           report [--month 2026-11 | --from 2026-01 --to 2026-03] [--category food]
+          delete --id <id-or-unique-prefix>
           category --name <name> [--parent <parent>]
           categories
           help
 
+        'list' shows the first 8 characters of each expense id; 'delete'
+        accepts any unique prefix of an id.
         Data is stored under ./data (override with EXPENSE_DATA_DIR).
         """.trimIndent()
     )

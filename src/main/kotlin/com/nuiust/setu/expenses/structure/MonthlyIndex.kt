@@ -22,6 +22,18 @@ class MonthlyIndex {
         buckets.getOrPut(month) { mutableListOf() }.add(expense)
     }
 
+    /**
+     * Removes an expense by id, keeping the index consistent with the store.
+     * A month whose last expense was removed is dropped, so [months] never
+     * reports empty buckets. Returns false if the expense was not indexed.
+     */
+    fun remove(expense: Expense): Boolean {
+        val bucket = buckets[YearMonth.from(expense.date)] ?: return false
+        val removed = bucket.removeAll { it.id == expense.id }
+        if (bucket.isEmpty()) buckets.remove(YearMonth.from(expense.date))
+        return removed
+    }
+
     fun clear() {
         buckets.clear()
     }
