@@ -26,6 +26,7 @@ sealed class Command {
     ) : Command()
 
     data class AddCategory(val name: String, val parent: String? = null) : Command()
+    data class Delete(val id: String) : Command()
     data object ListCategories : Command()
     data object Help : Command()
 }
@@ -52,6 +53,10 @@ class CommandParser {
             "list" -> parseList(options)
             "report" -> parseReport(options)
             "category" -> parseCategory(options)
+            "delete" -> {
+                ensureOnly(options, setOf("id"))
+                Command.Delete(required(options, "id"))
+            }
             "categories" -> {
                 ensureOnly(options, emptySet())
                 Command.ListCategories

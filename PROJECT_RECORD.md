@@ -4,12 +4,12 @@ This record documents the decisions, their reasons, and the state of each
 toolchain component for this example project. Entries are organised by the
 teaching week in which each part of the work belongs.
 
-> **Note for assessors using this as an example:** this repository was produced
-> as a worked example in a single working session, so the entries below are a
-> consolidated record rather than contemporaneous week-by-week updates. The
-> brief requires a live weekly record for a real submission; that property
-> cannot be created retrospectively. See the final section for the consequence
-> and the recommended practice.
+> **Note for assessors using this as an example:** the initial build (Weeks
+> 2–6) was produced as a worked example in a single working session, so those
+> entries are a consolidated record rather than contemporaneous week-by-week
+> updates; that property cannot be created retrospectively. From the week of
+> 2026-11-30 the record is maintained as live weekly updates (v1.1.0 and
+> v1.2.0), committed as the work happens. See the final section for details.
 
 ## Week 2 — Repository and branching model
 
@@ -74,7 +74,7 @@ teaching week in which each part of the work belongs.
 - **Deliverables:** PDF exported from `README.md`, repository URL, tag `v1.0.0`
   and the matching GitHub Release.
 - **Demonstration plan (10 minutes):**
-  1. Show the branching model, the seven merged PRs and the commit history (2 min).
+  1. Show the branching model, the merged pull requests and the commit history (2 min).
   2. Run `./gradlew build` from a clean clone (3 min).
   3. Run `add`, `list` and `report` live, showing persisted data (3 min).
   4. Show the JaCoCo and detekt reports and explain the suppressions (2 min).
@@ -102,12 +102,52 @@ teaching week in which each part of the work belongs.
   detekt 0 findings, `./gradlew clean build` green. Merged through PR #7 and
   tagged `v1.1.0`.
 
+## Weekly update — week of 2026-11-30 (v1.2.0, committed 2026-12-02)
+
+This entry is a live weekly increment: the audit, fixes, tests and this record
+were produced and committed within this week (PR #8), unlike the consolidated
+Weeks 2–6 entries above. The v1.1.0 hardening pass was merged earlier in the
+same week (PR #7).
+
+- **Method:** the iceberg rule applied to a new class — "silent wrong answers":
+  inputs that yield plausible but incorrect output with exit code 0. Each
+  candidate was convicted by a reproduction experiment against v1.1.0 before
+  any code was changed.
+- **Bug found and fixed:** `list`/`report --category <typo>` returned an empty
+  result with exit 0, indistinguishable from genuinely having no spend. The
+  Ledger now rejects unknown category filters with an actionable error and
+  normalises case.
+- **Bug found and fixed:** `Money` arithmetic used unchecked Long operations.
+  Reproduction: two expenses of 92233720368547758.07 produced a report total
+  of CNY 9.98 (wrapped). Arithmetic is now exact (`Math.*Exact`), overflow is
+  translated to a CLI error at the Ledger boundary, and `toDecimalString` no
+  longer mis-renders `Long.MIN_VALUE`.
+- **Bug found and fixed:** a reversed month range passed directly to
+  `Ledger.report` leaked `IllegalArgumentException` (exit 1) — the same
+  service-boundary class fixed for date/month formats in v1.1.0, missed there.
+- **Feature decision:** `delete --id` accepts a full id or a unique prefix;
+  ambiguous prefixes are rejected with the match count. Reason: recording
+  mistakes previously required hand-editing the data file. `MonthlyIndex`
+  gained `remove` so the index cannot drift from the store; empty month
+  buckets are dropped.
+- **Build hygiene:** project version aligned to 1.2.0 (had drifted at 1.0.0);
+  detekt `TooManyFunctions` on Ledger resolved by moving stateless parsers to
+  file level, not by raising the threshold.
+- **Result:** 61 tests (15 new), 76.5% instruction coverage, detekt 0 findings,
+  `./gradlew clean build` green. Post-fix verification re-ran the original
+  reproductions: all now exit 2 with actionable messages; delete was verified
+  across separate processes, including the persisted data file.
+
 ## Known limitation of this example
 
 The brief states that a project record written after the work is finished does
-not satisfy the weekly-record requirement. Because this example was produced
-in one session, that condition cannot be met retrospectively. For a real
-submission the record must be created at the start of the project and appended
-to in each teaching week, with each update committed as it happens. This file
-shows the expected content and structure but should not be read as evidence of
-contemporaneous weekly updates.
+not satisfy the weekly-record requirement. The initial build of this example
+was produced in one session, so the Weeks 2–6 entries cannot meet that
+condition retrospectively; they show the expected content and structure only.
+
+From the week of 2026-11-30 the record is live: the v1.1.0 hardening pass
+(PR #7) and the v1.2.0 weekly update (PR #8) were audited, fixed, documented
+and committed within that week, and the commit history corroborates the dates.
+For a real submission the record must be created at the start of the project
+and appended to in each teaching week, with each update committed as it
+happens — as the weekly-update entries here demonstrate.

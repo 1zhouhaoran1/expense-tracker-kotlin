@@ -53,4 +53,41 @@ class MoneyTest {
     fun `rejects blank amounts`() {
         assertThrows(IllegalArgumentException::class.java) { Money.parse("  ") }
     }
+
+    @Test
+    fun `parses the maximum supported amount`() {
+        assertEquals(Long.MAX_VALUE, Money.parse("92233720368547758.07").cents)
+    }
+
+    @Test
+    fun `rejects amounts beyond the supported range with an actionable message`() {
+        val ex = assertThrows(IllegalArgumentException::class.java) { Money.parse("92233720368547758.08") }
+        assertEquals(true, ex.message!!.contains("range"))
+    }
+
+    @Test
+    fun `addition that would overflow throws instead of wrapping`() {
+        // Regression: two max-range amounts used to wrap into a small negative
+        // total (CNY 9.98 for ~1.8e17 yuan) with exit code 0.
+        val max = Money.parse("92233720368547758.07")
+        assertThrows(ArithmeticException::class.java) { max + Money.parse("0.01") }
+    }
+
+    @Test
+    fun `subtraction and multiplication that would overflow throw`() {
+        assertThrows(ArithmeticException::class.java) { Money(Long.MIN_VALUE) - Money(1) }
+        assertThrows(ArithmeticException::class.java) { Money(Long.MAX_VALUE) * 2 }
+    }
+
+    @Test
+    fun `ofMajorUnits rejects overflow`() {
+        assertThrows(ArithmeticException::class.java) { Money.ofMajorUnits(Long.MAX_VALUE) }
+    }
+
+    @Test
+    fun `renders the extreme negative value correctly`() {
+        // Regression: kotlin.math.abs(Long.MIN_VALUE) is negative, which used
+        // to produce a malformed decimal string.
+        assertEquals("-92233720368547758.08", Money(Long.MIN_VALUE).toDecimalString())
+    }
 }

@@ -99,6 +99,17 @@ class CommandParserTest {
     }
 
     @Test
+    fun `parses delete command`() {
+        val command = parser.parse(arrayOf("delete", "--id", "abc12345"))
+        assertEquals("abc12345", assertInstanceOf(Command.Delete::class.java, command).id)
+    }
+
+    @Test
+    fun `delete requires an id`() {
+        assertThrows(CliException::class.java) { parser.parse(arrayOf("delete")) }
+    }
+
+    @Test
     fun `rejects unknown command`() {
         assertThrows(CliException::class.java) { parser.parse(arrayOf("frobnicate")) }
     }

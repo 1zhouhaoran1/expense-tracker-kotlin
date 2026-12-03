@@ -19,8 +19,10 @@ decisions behind it remain the centre of the assessment.
 - `add` — record an expense with amount, category, description and optional date
 - `list` — list expenses, optionally filtered by month and/or category
 - `report` — total spend, with per-category breakdown, for a month or a range
+- `delete` — remove an expense by full id or unique id prefix
 - `category` / `categories` — add and list categories, including a parent hierarchy
-- Input validation and explicit, actionable error messages
+- Input validation and explicit, actionable error messages (unknown category
+  filters and out-of-range totals are errors, never silent empty results)
 - Atomic file persistence (a temporary file is written then moved into place)
 
 ## Build and run
@@ -46,6 +48,7 @@ a reachable Gradle 8.10.2 binary distribution; the pinned version stays the same
 ./gradlew run --args="help"
 ./gradlew run --args="add --amount 12.34 --category groceries --description 'weekly shop' --date 2026-11-28"
 ./gradlew run --args="list --month 2026-11"
+./gradlew run --args="delete --id 4bdef801"   # id or unique prefix, as shown by list
 ./gradlew run --args="report --from 2026-01 --to 2026-03"
 ./gradlew run --args="category --name pets --parent other"
 ./gradlew run --args="categories"
@@ -57,7 +60,7 @@ environment variable (used by tests to stay isolated).
 ### Useful verification tasks
 
 ```bash
-./gradlew test                       # 46 JUnit 5 tests
+./gradlew test                       # 61 JUnit 5 tests
 ./gradlew jacocoTestReport           # HTML + XML coverage report
 ./gradlew jacocoTestCoverageVerification  # enforces >= 60% instruction coverage
 ./gradlew detekt                     # static analysis
@@ -87,9 +90,14 @@ com.nuiust.setu.expenses
 2. `MonthlyIndex` is a `TreeMap<YearMonth, List<Expense>>`. The sorted keys give
    ordered month iteration and an inclusive `subMap` range query, so a report
    over a date range visits only the months involved instead of every expense.
+   `remove` keeps the index consistent when an expense is deleted, dropping a
+   month bucket once its last expense is gone.
 
 **Money** is stored as integer cents rather than `Double` to avoid binary
-floating-point rounding errors — `0.10 + 0.20` is exactly `0.30`.
+floating-point rounding errors — `0.10 + 0.20` is exactly `0.30`. Arithmetic
+is exact in the other direction too: an operation that would overflow the
+64-bit cent range throws instead of silently wrapping, and the Ledger surfaces
+that as an actionable CLI error rather than a plausible-looking wrong total.
 
 **Persistence** uses a small explicit pipe-delimited format with escaping,
 written atomically via a temp file plus `ATOMIC_MOVE`. No build outputs, data
@@ -101,8 +109,8 @@ Measured on JDK 21 / Gradle 8.10.2 (see `build/reports` for full output):
 
 | Check | Result |
 |---|---|
-| `./gradlew test` | 46 tests, all passing |
-| JaCoCo instruction coverage | 74.7% (gate: ≥ 60%) |
+| `./gradlew test` | 61 tests, all passing |
+| JaCoCo instruction coverage | 76.5% (gate: ≥ 60%) |
 | `./gradlew detekt` | 0 findings |
 | `./gradlew build` | SUCCESS from a clean clone |
 
@@ -169,6 +177,6 @@ Documentation and tools used:
 ## Submission contents
 
 - GitHub repository: https://github.com/1zhouhaoran1/expense-tracker-kotlin
-- Assessed tag: `v1.1.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.1.0
-- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.1.0
+- Assessed tag: `v1.2.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.2.0
+- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.2.0
 - This PDF report, exported from the repository documentation

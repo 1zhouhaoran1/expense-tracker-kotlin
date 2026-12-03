@@ -1,6 +1,8 @@
 package com.nuiust.setu.expenses
 
 import com.nuiust.setu.expenses.cli.CliException
+import com.nuiust.setu.expenses.domain.Expense
+import com.nuiust.setu.expenses.domain.Money
 import com.nuiust.setu.expenses.storage.ExpenseStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -8,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.LocalDate
 
 class LedgerTest {
 
@@ -111,4 +114,80 @@ class LedgerTest {
         assertEquals(1, reloaded.listExpenses(category = "home|garden").size)
         assertEquals("9.99", reloaded.report(month = "2026-03").total.toDecimalString())
     }
+
+    @Test
+    fun `rejects unknown category filters instead of silently returning nothing`() {
+        // Regression: a typo like 'fod' used to return an empty list / zero
+        // total with exit 0, indistinguishable from genuinely having no spend.
+        val ledger = ledger()
+        ledger.addExpense("10.00", "groceries", "shop", "2026-01-15")
+        assertThrows(CliException::class.java) { ledger.listExpenses(category = "fod") }
+        assertThrows(CliException::class.java) { ledger.report(category = "fod") }
+    }
+
+    @Test
+    fun `category filters are case insensitive`() {
+        val ledger = ledger()
+        ledger.addExpense("10.00", "groceries", "shop", "2026-01-15")
+        assertEquals(1, ledger.listExpenses(category = "FOOD").size)
+        assertEquals("10.00", ledger.report(category = "Food").total.toDecimalString())
+    }
+
+    @Test
+    fun `rejects reversed month range at the service boundary`() {
+        // Regression: MonthlyIndex.between's require() used to leak through
+        // Main as "Unexpected error" (exit 1) for direct Ledger callers.
+        val ledger = ledger()
+        assertThrows(CliException::class.java) { ledger.report(from = "2026-03", to = "2026-01") }
+    }
+
+    @Test
+    fun `report total overflow is a CLI error, not a wrapped number`() {
+        val ledger = ledger()
+        ledger.addExpense("92233720368547758.07", "other", "big1", "2026-01-06")
+        ledger.addExpense("92233720368547758.07", "other", "big2", "2026-01-07")
+        assertThrows(CliException::class.java) { ledger.report(month = "2026-01") }
+        assertThrows(CliException::class.java) { ledger.totalsByCategory() }
+    }
+
+    @Test
+    fun `deletes an expense and persists the removal`() {
+        val ledger = ledger()
+        val kept = ledger.addExpense("10.00", "groceries", "keep", "2026-01-15")
+        val gone = ledger.addExpense("20.00", "dining", "gone", "2026-02-16")
+        val removed = ledger.deleteExpense(gone.id)
+        assertEquals(gone.id, removed.id)
+
+        val reloaded = ledger()
+        assertEquals(listOf(kept.id), reloaded.listExpenses().map { it.id })
+        assertEquals("10.00", reloaded.report(month = "2026-01").total.toDecimalString())
+        assertEquals(0, reloaded.report(month = "2026-02").count)
+    }
+
+    @Test
+    fun `delete accepts a unique prefix and rejects unknown or ambiguous ids`() {
+        val store = ExpenseStore(tempDir.resolve("expenses.txt"))
+        store.save(
+            listOf(
+                expenseWithId("aaaaaaaa-0000-0000-0000-000000000001", "2026-01-01"),
+                expenseWithId("aaaaaaaa-0000-0000-0000-000000000002", "2026-01-02"),
+                expenseWithId("bbbbbbbb-0000-0000-0000-000000000003", "2026-01-03")
+            )
+        )
+        val ledger = Ledger(store, tempDir.resolve("categories.txt"))
+        assertThrows(CliException::class.java) { ledger.deleteExpense("aaaaaaaa") }
+        assertThrows(CliException::class.java) { ledger.deleteExpense("cccccccc") }
+        ledger.deleteExpense("bbbbbbbb")
+        assertEquals(2, ledger.listExpenses().size)
+        ledger.deleteExpense("aaaaaaaa-0000-0000-0000-000000000001")
+        assertEquals(1, ledger.listExpenses().size)
+    }
+
+    private fun expenseWithId(id: String, date: String) = Expense(
+        id = id,
+        date = LocalDate.parse(date),
+        amount = Money.parse("1.00"),
+        category = "food",
+        description = "test"
+    )
 }
