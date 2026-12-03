@@ -102,7 +102,7 @@ teaching week in which each part of the work belongs.
   detekt 0 findings, `./gradlew clean build` green. Merged through PR #7 and
   tagged `v1.1.0`.
 
-## Weekly update — week of 2026-11-30 (v1.2.0, committed 2026-12-02)
+## Weekly update — week of 2026-11-30 (v1.2.0, committed 2026-12-03)
 
 This entry is a live weekly increment: the audit, fixes, tests and this record
 were produced and committed within this week (PR #8), unlike the consolidated
