@@ -30,7 +30,11 @@ ID=$(echo "$MISTAKE" | sed -n 's/^Added expense \([^ ]*\) .*/\1/p')
 ./gradlew -q run --args="delete --id ${ID:0:8}"
 ./gradlew -q run --args="report --month 2026-11"
 echo "A mistyped category filter is rejected, not silently empty (expected exit 2):"
-./gradlew -q run --args="list --category fod" || echo "exit=$? (expected 2)"
+# Use the installed launcher, not 'gradlew run': Gradle wraps a non-zero app
+# exit code into its own BUILD FAILED (exit 1), which would misreport the
+# application's actual exit code.
+./gradlew -q installDist
+build/install/expense-tracker/bin/expense-tracker list --category fod || echo "exit=$? (expected 2)"
 
 echo
 echo "=== 6. Reports ==="
