@@ -23,8 +23,13 @@ class ExpenseStore(private val path: Path) {
     fun load(): List<Expense> {
         if (!Files.exists(path)) return emptyList()
         val lines = Files.readAllLines(path, StandardCharsets.UTF_8)
+        val seenIds = mutableSetOf<String>()
         return lines.mapIndexed { index, line ->
-            parseLine(line, index + 1)
+            val expense = parseLine(line, index + 1)
+            if (!seenIds.add(expense.id)) {
+                throw IOException("Duplicate expense id '${expense.id}' at line ${index + 1}")
+            }
+            expense
         }
     }
 

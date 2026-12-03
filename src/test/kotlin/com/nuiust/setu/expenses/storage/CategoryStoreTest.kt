@@ -82,4 +82,41 @@ class CategoryStoreTest {
             CategoryStore(file).load()
         }
     }
+
+    @Test
+    fun `rejects a parent cycle instead of silently breaking it`() {
+        // Regression: a|b + b|a used to load with exit 0, silently promoting
+        // one node to root and dropping the other parent link.
+        val file = tempDir.resolve("cycle.txt")
+        Files.writeString(file, "a|b\nb|a\n", StandardCharsets.UTF_8)
+        val ex = assertThrows(IOException::class.java) { CategoryStore(file).load() }
+        assertEquals(true, ex.message!!.contains("cycle"))
+    }
+
+    @Test
+    fun `rejects a self parent`() {
+        val file = tempDir.resolve("self.txt")
+        Files.writeString(file, "a|a\n", StandardCharsets.UTF_8)
+        assertThrows(IOException::class.java) { CategoryStore(file).load() }
+    }
+
+    @Test
+    fun `rejects a parent reference to an unknown category`() {
+        // Regression: snacks|no-such-parent used to load silently, making
+        // snacks a root and losing the declared link without any warning.
+        val file = tempDir.resolve("unknown-parent.txt")
+        Files.writeString(file, "food\nsnacks|no-such-parent\n", StandardCharsets.UTF_8)
+        val ex = assertThrows(IOException::class.java) { CategoryStore(file).load() }
+        assertEquals(true, ex.message!!.contains("no-such-parent"))
+    }
+
+    @Test
+    fun `rejects duplicate category records`() {
+        // Regression: duplicate names used to be last-wins via toMap(),
+        // silently rewriting the hierarchy.
+        val file = tempDir.resolve("duplicate.txt")
+        Files.writeString(file, "food\nfood|other\nother\n", StandardCharsets.UTF_8)
+        val ex = assertThrows(IOException::class.java) { CategoryStore(file).load() }
+        assertEquals(true, ex.message!!.contains("Duplicate"))
+    }
 }

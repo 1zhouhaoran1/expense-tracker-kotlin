@@ -12,9 +12,12 @@ import java.nio.file.StandardCopyOption
  * inside names escaped by [FieldCodec] exactly as in [ExpenseStore].
  *
  * Uses the same atomic-write strategy as [ExpenseStore] so a crash cannot
- * corrupt the hierarchy. [load] returns a fresh tree whose construction is
- * independent of line order: parents are inserted before their children,
- * which matters because save() writes names alphabetically.
+ * corrupt the hierarchy. [load] validates the whole file before building the
+ * tree: duplicate records, references to unknown parents and parent cycles
+ * are rejected with line-oriented messages instead of being silently
+ * reinterpreted. Construction is independent of line order: parents are
+ * inserted before their children, which matters because save() writes names
+ * alphabetically.
  */
 class CategoryStore(private val path: Path) {
 
@@ -27,39 +30,57 @@ class CategoryStore(private val path: Path) {
             return tree
         }
 
-        val parentByName = Files.readAllLines(path, StandardCharsets.UTF_8)
-            .mapIndexed { index, line ->
-                if (line.isBlank()) return@mapIndexed null
-                val parts = FieldCodec.split(line)
-                if (parts.size > 2 || parts[0].isBlank()) {
-                    throw IOException("Malformed category record at line ${index + 1}")
-                }
-                parts[0] to parts.getOrNull(1)?.takeIf { it.isNotEmpty() }
-            }
-            .filterNotNull()
-            .toMap()
-
+        val parentByName = readRecords()
+        validateReferences(parentByName)
         val tree = CategoryTree()
         parentByName.keys.sorted().forEach { name -> insertWithParents(tree, name, parentByName) }
         return tree
     }
 
-    /** Inserts a category after ensuring its whole ancestor chain exists. */
-    private fun insertWithParents(
-        tree: CategoryTree,
-        name: String,
-        parents: Map<String, String?>,
-        visiting: Set<String> = emptySet()
-    ) {
-        if (tree.contains(name) || name in visiting) return
-        val parent = parents[name]?.takeIf { it != name && it in parents }
-        if (parent != null) {
-            insertWithParents(tree, parent, parents, visiting + name)
+    /** Parses records, normalising names exactly as [CategoryTree] does. */
+    @Suppress("ThrowsCount") // each corrupt-record case gets a specific message
+    private fun readRecords(): Map<String, String?> {
+        val records = mutableMapOf<String, String?>()
+        Files.readAllLines(path, StandardCharsets.UTF_8).forEachIndexed { index, line ->
+            if (line.isBlank()) return@forEachIndexed
+            val parts = FieldCodec.split(line)
+            if (parts.size > 2 || parts[0].isBlank()) {
+                throw IOException("Malformed category record at line ${index + 1}")
+            }
+            val name = parts[0].trim().lowercase()
+            val parent = parts.getOrNull(1)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            if (name in records) {
+                throw IOException("Duplicate category record for '$name' at line ${index + 1}")
+            }
+            records[name] = parent
         }
-        if (!tree.contains(name)) {
-            val safeParent = parent?.takeIf { tree.contains(it) }
-            tree.add(name, safeParent)
+        return records
+    }
+
+    /** Rejects unknown parent references and cycles (including self-parents). */
+    private fun validateReferences(records: Map<String, String?>) {
+        records.forEach { (name, parent) ->
+            if (parent != null && parent !in records) {
+                throw IOException("Category '$name' references unknown parent '$parent'")
+            }
         }
+        records.keys.forEach { start ->
+            val seen = mutableSetOf<String>()
+            var current: String? = start
+            while (current != null) {
+                if (!seen.add(current)) {
+                    throw IOException("Category parent cycle detected involving '$current'")
+                }
+                current = records[current]
+            }
+        }
+    }
+
+    /** Inserts a category after its whole ancestor chain (validated acyclic). */
+    private fun insertWithParents(tree: CategoryTree, name: String, parents: Map<String, String?>) {
+        if (tree.contains(name)) return
+        parents[name]?.let { insertWithParents(tree, it, parents) }
+        tree.add(name, parents[name])
     }
 
     fun save(tree: CategoryTree) {
