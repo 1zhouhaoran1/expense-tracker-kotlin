@@ -23,7 +23,17 @@ echo "=== 4. List and report ==="
 ./gradlew -q run --args="report --from 2026-11 --to 2026-11 --category food"
 
 echo
-echo "=== 5. Reports ==="
+echo "=== 5. Correcting a mistake: delete by id prefix, and explicit errors ==="
+MISTAKE=$(./gradlew -q run --args="add --amount 99.99 --category dining --description 'mistake' --date 2026-11-21")
+echo "$MISTAKE"
+ID=$(echo "$MISTAKE" | sed -n 's/^Added expense \([^ ]*\) .*/\1/p')
+./gradlew -q run --args="delete --id ${ID:0:8}"
+./gradlew -q run --args="report --month 2026-11"
+echo "A mistyped category filter is rejected, not silently empty (expected exit 2):"
+./gradlew -q run --args="list --category fod" || echo "exit=$? (expected 2)"
+
+echo
+echo "=== 6. Reports ==="
 echo "Tests:   build/reports/tests/test/index.html"
 echo "Coverage: build/reports/jacoco/test/html/index.html"
 echo "Analysis: build/reports/detekt/index.html"

@@ -1,5 +1,45 @@
 # Changelog
 
+## v1.2.0
+
+Weekly update (week of 2026-11-30): a second iceberg audit targeted the class
+of "silent wrong answers" — inputs that produced plausible-looking but wrong
+output with exit code 0. Every fix was reproduced against v1.1.0 first and
+re-verified after the fix; each has a regression test.
+
+### Added
+
+- `delete --id <id-or-unique-prefix>` subcommand: removes an expense, updates
+  the monthly index and persists atomically. `list` now shows the first 8
+  characters of each id so a prefix can be copied from the listing.
+- `MonthlyIndex.remove`, which drops a month bucket when its last expense is
+  removed, keeping the index consistent with the store.
+
+### Fixed
+
+- Unknown category filters (`list --category fod`, `report --category fod`)
+  now fail with an actionable error (exit 2) instead of silently returning an
+  empty list / zero total (exit 0). Category filters are also case-normalised.
+- Monetary arithmetic is exact: `+`, `-`, `*` and `ofMajorUnits` throw on
+  overflow instead of wrapping. Previously two maximum-range amounts produced
+  a wrapped report total of CNY 9.98 with exit 0; the Ledger now reports
+  "Total exceeds the supported amount range" (exit 2).
+- `Money.toDecimalString` renders `Long.MIN_VALUE` correctly; the previous
+  `abs`-based rendering produced a malformed string at that extreme.
+- Out-of-range amounts in `Money.parse` get an actionable message instead of
+  a bare "Overflow".
+- A reversed `--from`/`--to` range passed directly to the Ledger service is
+  rejected with a CLI-style error instead of leaking an
+  `IllegalArgumentException` (the same service-boundary class fixed for
+  date/month formats in v1.1.0, missed there).
+
+### Changed
+
+- Project version aligned with the tag (`1.2.0`); it had drifted at `1.0.0`.
+- Stateless date/month parsers moved to file level in `Ledger.kt`, resolving
+  detekt's `TooManyFunctions` by simplification rather than a threshold raise.
+- Test suite grows from 46 to 61 tests; instruction coverage 74.7% -> 76.5%.
+
 ## v1.1.0
 
 Hardening pass: an audit for issues of the same class as the two bugs fixed
