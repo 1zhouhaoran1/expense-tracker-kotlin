@@ -3,6 +3,7 @@ package com.nuiust.setu.expenses
 import com.nuiust.setu.expenses.cli.CliException
 import com.nuiust.setu.expenses.cli.Command
 import com.nuiust.setu.expenses.cli.CommandParser
+import java.io.IOException
 import java.nio.file.Path
 
 /**
@@ -13,19 +14,24 @@ import java.nio.file.Path
  * of version control and lets tests use isolated directories.
  */
 fun main(args: Array<String>) {
-    val dataDir = System.getenv("EXPENSE_DATA_DIR")?.let { Path.of(it) } ?: Path.of("data")
-    val ledger = Ledger(
-        store = com.nuiust.setu.expenses.storage.ExpenseStore(dataDir.resolve("expenses.txt")),
-        categoryPath = dataDir.resolve("categories.txt")
-    )
     val parser = CommandParser()
-
     try {
+        // Construction loads the stores, so it must sit inside the error
+        // boundary: a corrupt data file gets a clean one-line message, not
+        // a raw stack trace.
+        val dataDir = System.getenv("EXPENSE_DATA_DIR")?.let { Path.of(it) } ?: Path.of("data")
+        val ledger = Ledger(
+            store = com.nuiust.setu.expenses.storage.ExpenseStore(dataDir.resolve("expenses.txt")),
+            categoryPath = dataDir.resolve("categories.txt")
+        )
         val command = parser.parse(args)
         execute(ledger, command)
     } catch (e: CliException) {
         System.err.println("Error: ${e.message}")
         System.exit(2)
+    } catch (e: IOException) {
+        System.err.println("Data file error: ${e.message}")
+        System.exit(1)
     } catch (e: Exception) {
         System.err.println("Unexpected error: ${e.message}")
         System.exit(1)

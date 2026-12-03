@@ -60,7 +60,7 @@ environment variable (used by tests to stay isolated).
 ### Useful verification tasks
 
 ```bash
-./gradlew test                       # 61 JUnit 5 tests
+./gradlew test                       # 66 JUnit 5 tests
 ./gradlew jacocoTestReport           # HTML + XML coverage report
 ./gradlew jacocoTestCoverageVerification  # enforces >= 60% instruction coverage
 ./gradlew detekt                     # static analysis
@@ -100,8 +100,13 @@ is exact in the other direction too: an operation that would overflow the
 that as an actionable CLI error rather than a plausible-looking wrong total.
 
 **Persistence** uses a small explicit pipe-delimited format with escaping,
-written atomically via a temp file plus `ATOMIC_MOVE`. No build outputs, data
-files or credentials are committed; `.gitignore` enforces this.
+written atomically via a temp file plus `ATOMIC_MOVE`. Loading validates the
+file first: duplicate records, unknown parent references, parent cycles and
+duplicate expense ids are rejected with line-oriented messages, so corrupt
+data fails loudly (`Data file error: ...`, exit 1) instead of being silently
+reinterpreted. Exit codes: 2 = user-input error, 1 = data-file or unexpected
+error. No build outputs, data files or credentials are committed; `.gitignore`
+enforces this.
 
 ## Test and analysis results
 
@@ -109,8 +114,8 @@ Measured on JDK 21 / Gradle 8.10.2 (see `build/reports` for full output):
 
 | Check | Result |
 |---|---|
-| `./gradlew test` | 61 tests, all passing |
-| JaCoCo instruction coverage | 76.5% (gate: ≥ 60%) |
+| `./gradlew test` | 66 tests, all passing |
+| JaCoCo instruction coverage | 76.9% (gate: ≥ 60%) |
 | `./gradlew detekt` | 0 findings |
 | `./gradlew build` | SUCCESS from a clean clone |
 
@@ -177,6 +182,6 @@ Documentation and tools used:
 ## Submission contents
 
 - GitHub repository: https://github.com/1zhouhaoran1/expense-tracker-kotlin
-- Assessed tag: `v1.2.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.2.0
-- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.2.0
+- Assessed tag: `v1.3.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.3.0
+- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.3.0
 - This PDF report, exported from the repository documentation

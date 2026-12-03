@@ -1,5 +1,39 @@
 # Changelog
 
+## v1.3.0
+
+Weekly update (week of 2026-11-30, second increment): the iceberg audit moved
+from user input to persisted data. The class targeted: **silent
+reinterpretation of corrupt or ambiguous data files** — the stores used to
+"repair" bad files quietly instead of failing loudly. Each defect was
+reproduced against v1.2.0 first and re-verified after the fix.
+
+### Fixed
+
+- Category parent cycles (e.g. `a|b` + `b|a`, including self-parents) are
+  rejected on load. Previously the cycle was silently broken by promoting one
+  node to root (exit 0).
+- Category records referencing an unknown parent are rejected. Previously the
+  link silently vanished and the category became a root (exit 0).
+- Duplicate category records are rejected with the line number. Previously
+  the last record silently won, rewriting the hierarchy.
+- Duplicate expense ids are rejected with the line number. Previously reports
+  double-counted the duplicates and `delete --id <full-id>` failed with a
+  nonsensical "ambiguous prefix" error.
+- Store loading now happens inside the CLI error boundary: a corrupt data
+  file produces a clean one-line `Data file error: ...` message (exit 1)
+  instead of a raw stack trace.
+
+### Changed
+
+- `CategoryStore.load` validates the whole file (duplicates, unknown parents,
+  cycles) before building the tree; the insertion helper lost its defensive
+  fallbacks because invalid data can no longer reach it.
+- Exit-code taxonomy: 2 = user-input error, 1 = data-file integrity or
+  unexpected error.
+- Test suite grows from 61 to 66 tests; instruction coverage 76.9%.
+- Project version 1.3.0.
+
 ## v1.2.0
 
 Weekly update (week of 2026-11-30): a second iceberg audit targeted the class
