@@ -8,8 +8,8 @@ teaching week in which each part of the work belongs.
 > 2–6) was produced as a worked example in a single working session, so those
 > entries are a consolidated record rather than contemporaneous week-by-week
 > updates; that property cannot be created retrospectively. From the week of
-> 2026-11-30 the record is maintained as live weekly updates (v1.1.0 and
-> v1.2.0), committed as the work happens. See the final section for details.
+> 2026-11-30 the record is maintained as live weekly updates (v1.1.0, v1.2.0
+> and v1.3.0), committed as the work happens. See the final section for details.
 
 ## Week 2 — Repository and branching model
 
@@ -138,6 +138,36 @@ same week (PR #7).
   reproductions: all now exit 2 with actionable messages; delete was verified
   across separate processes, including the persisted data file.
 
+## Weekly update — week of 2026-11-30 (v1.3.0, second increment, committed 2026-12-03)
+
+A second live weekly increment in the same week, committed as the work
+happens (PR #10). The audit moved one layer down: from user input (v1.2.0) to
+the persisted data itself.
+
+- **Method:** iceberg rule, class = "silent reinterpretation of corrupt data".
+  Four reproduction experiments against v1.2.0 convicted the defects before
+  any code changed: a parent cycle loaded with exit 0 and was silently broken;
+  an unknown parent reference silently became a root; duplicate category
+  records were last-wins; duplicate expense ids double-counted reports
+  (10.00 + 90.00 = 100.00, exit 0) and made delete-by-full-id report an
+  "ambiguous prefix".
+- **Decision:** loading validates the entire file before building any
+  structure — duplicates, unknown parent references and cycles (including
+  self-parents) are rejected with messages naming the record and line.
+  Reason: for financial data, a silently "repaired" file is worse than a loud
+  failure; the user must know the file diverges from what the program uses.
+- **Decision:** exit-code taxonomy — 2 for user-input errors (CliException),
+  1 for data-file integrity failures (IOException, "Data file error: ...")
+  and unexpected errors. Store construction moved inside Main's error
+  boundary after post-fix verification caught a raw stack trace escaping it.
+- **Simplification:** with validation up front, `insertWithParents` lost its
+  visiting-set and safe-parent fallbacks — defensive code for states that can
+  no longer occur was deleted, not kept "just in case".
+- **Result:** 66 tests (5 new), 76.9% instruction coverage, detekt 0 findings,
+  `./gradlew clean build` green. Post-fix re-runs: all four corrupt-file
+  experiments now exit 1 with a one-line message naming the problem; the
+  normal flow and the order-independent-load regression remain green.
+
 ## Known limitation of this example
 
 The brief states that a project record written after the work is finished does
@@ -146,8 +176,9 @@ was produced in one session, so the Weeks 2–6 entries cannot meet that
 condition retrospectively; they show the expected content and structure only.
 
 From the week of 2026-11-30 the record is live: the v1.1.0 hardening pass
-(PR #7) and the v1.2.0 weekly update (PR #8) were audited, fixed, documented
-and committed within that week, and the commit history corroborates the dates.
+(PR #7), the v1.2.0 weekly update (PRs #8–#9) and the v1.3.0 weekly update
+(PR #10) were audited, fixed, documented and committed within that week, and
+the commit history corroborates the dates.
 For a real submission the record must be created at the start of the project
 and appended to in each teaching week, with each update committed as it
 happens — as the weekly-update entries here demonstrate.
