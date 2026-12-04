@@ -8,8 +8,8 @@ teaching week in which each part of the work belongs.
 > 2–6) was produced as a worked example in a single working session, so those
 > entries are a consolidated record rather than contemporaneous week-by-week
 > updates; that property cannot be created retrospectively. From the week of
-> 2026-11-30 the record is maintained as live weekly updates (v1.1.0, v1.2.0
-> and v1.3.0), committed as the work happens. See the final section for details.
+> 2026-11-30 the record is maintained as live weekly updates (v1.1.0–v1.4.0),
+> committed as the work happens. See the final section for details.
 
 ## Week 2 — Repository and branching model
 
@@ -168,6 +168,36 @@ the persisted data itself.
   experiments now exit 1 with a one-line message naming the problem; the
   normal flow and the order-independent-load regression remain green.
 
+## Weekly update — week of 2026-11-30 (v1.4.0, third increment, committed 2026-12-03)
+
+A third live weekly increment in the same week (PR #11). The audit moved from
+single-process data integrity (v1.3.0) to concurrent processes sharing one data
+directory.
+
+- **Method:** iceberg rule, class = "lost updates across processes".
+  Reproduction against v1.3.0: eight parallel `add` processes, all exit 0, only
+  2 of 8 expenses and 2 of 8 new categories persisted — silent data loss.
+  Atomic writes prevent torn files but do not serialise the load-modify-save
+  cycle.
+- **Decision:** every data-touching command holds a directory mutex for its
+  whole cycle. Reason: the lost-update window spans load and save, so locking
+  only the save would not close it.
+- **Finding (measured, not assumed):** a controlled two-JVM probe showed that
+  `FileChannel.lock` exclusive locks on this platform (OpenJDK 21, Windows 11)
+  did NOT exclude a second process, while `Files.createFile` (CREATE_NEW) did.
+  The mutex therefore uses an atomic sentinel file, not NIO file locks.
+- **Decision:** the lock file records the owner's pid and process start time;
+  locks from dead processes (or reused pids) are reclaimed immediately and
+  unparseable locks age out, so a crash cannot permanently wedge the directory.
+- **Simplification/testability:** `Main` gained a `run(args): Int` seam so the
+  exit-code contract and lock wiring are assertable in-process; `help` no
+  longer creates the data directory. Coverage rose because the entry point is
+  now tested rather than only exercised manually.
+- **Result:** 79 tests (13 new, including cross-process integration tests),
+  81.7% instruction coverage, detekt 0 findings, `./gradlew clean build` green.
+  Post-fix re-run of the original reproduction: 8/8 expenses and 17/17
+  categories preserved, all exit 0.
+
 ## Known limitation of this example
 
 The brief states that a project record written after the work is finished does
@@ -176,9 +206,9 @@ was produced in one session, so the Weeks 2–6 entries cannot meet that
 condition retrospectively; they show the expected content and structure only.
 
 From the week of 2026-11-30 the record is live: the v1.1.0 hardening pass
-(PR #7), the v1.2.0 weekly update (PRs #8–#9) and the v1.3.0 weekly update
-(PR #10) were audited, fixed, documented and committed within that week, and
-the commit history corroborates the dates.
+(PR #7), the v1.2.0 weekly update (PRs #8–#9), the v1.3.0 weekly update
+(PR #10) and the v1.4.0 weekly update (PR #11) were audited, fixed, documented
+and committed within that week, and the commit history corroborates the dates.
 For a real submission the record must be created at the start of the project
 and appended to in each teaching week, with each update committed as it
 happens — as the weekly-update entries here demonstrate.

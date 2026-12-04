@@ -3,6 +3,8 @@ package com.nuiust.setu.expenses
 import com.nuiust.setu.expenses.cli.CliException
 import com.nuiust.setu.expenses.cli.Command
 import com.nuiust.setu.expenses.cli.CommandParser
+import com.nuiust.setu.expenses.storage.DataLock
+import com.nuiust.setu.expenses.storage.ExpenseStore
 import java.io.IOException
 import java.nio.file.Path
 
@@ -10,32 +12,69 @@ import java.nio.file.Path
  * Entry point for the expense-tracker CLI.
  *
  * The data directory can be overridden with the EXPENSE_DATA_DIR environment
- * variable; by default data lives under ./data. This keeps generated data out
- * of version control and lets tests use isolated directories.
+ * variable; by default data lives under ./data. EXPENSE_LOCK_WAIT_MS overrides
+ * how long a command waits for the data-directory lock (default 10000 ms).
+ * This keeps generated data out of version control and lets tests use
+ * isolated directories.
  */
 fun main(args: Array<String>) {
+    val code = run(args)
+    if (code != 0) System.exit(code)
+}
+
+/**
+ * Testable entry point: returns the process exit code instead of calling
+ * System.exit, so tests can assert the CLI contract in-process. The overrides
+ * let tests exercise the same path without touching process-wide environment
+ * variables.
+ *
+ * Every command that touches data holds the directory mutex for its whole
+ * load-modify-save cycle. This serialises concurrent CLI processes so parallel
+ * writes cannot silently overwrite each other.
+ */
+internal fun run(
+    args: Array<String>,
+    dataDirOverride: Path? = null,
+    lockWaitOverride: Long? = null
+): Int {
     val parser = CommandParser()
-    try {
-        // Construction loads the stores, so it must sit inside the error
-        // boundary: a corrupt data file gets a clean one-line message, not
-        // a raw stack trace.
-        val dataDir = System.getenv("EXPENSE_DATA_DIR")?.let { Path.of(it) } ?: Path.of("data")
-        val ledger = Ledger(
-            store = com.nuiust.setu.expenses.storage.ExpenseStore(dataDir.resolve("expenses.txt")),
-            categoryPath = dataDir.resolve("categories.txt")
-        )
+    return try {
         val command = parser.parse(args)
-        execute(ledger, command)
+        if (command is Command.Help) {
+            printHelp()
+            return 0
+        }
+        val dataDir = dataDirOverride
+            ?: System.getenv("EXPENSE_DATA_DIR")?.let { Path.of(it) }
+            ?: Path.of("data")
+        val lockWait = lockWaitOverride ?: lockWaitFromEnv()
+        // Construction loads the stores, so it sits inside both the lock and
+        // the error boundary: a command reads fresh state under the directory
+        // mutex, and a corrupt data file gets a clean one-line message.
+        DataLock(dataDir, lockWait).use {
+            val ledger = Ledger(
+                store = ExpenseStore(dataDir.resolve("expenses.txt")),
+                categoryPath = dataDir.resolve("categories.txt")
+            )
+            execute(ledger, command)
+        }
+        0
     } catch (e: CliException) {
         System.err.println("Error: ${e.message}")
-        System.exit(2)
+        2
     } catch (e: IOException) {
         System.err.println("Data file error: ${e.message}")
-        System.exit(1)
+        1
     } catch (e: Exception) {
         System.err.println("Unexpected error: ${e.message}")
-        System.exit(1)
+        1
     }
+}
+
+private fun lockWaitFromEnv(): Long {
+    val raw = System.getenv("EXPENSE_LOCK_WAIT_MS") ?: return DataLock.DEFAULT_WAIT_MILLIS
+    return raw.toLongOrNull()?.takeIf { it >= 0 }
+        ?: throw CliException("Invalid EXPENSE_LOCK_WAIT_MS '$raw'; expected a non-negative integer")
 }
 
 private fun execute(ledger: Ledger, command: Command) {
@@ -109,6 +148,8 @@ private fun printHelp() {
         'list' shows the first 8 characters of each expense id; 'delete'
         accepts any unique prefix of an id.
         Data is stored under ./data (override with EXPENSE_DATA_DIR).
+        Concurrent commands are serialised by a lock file in the data directory;
+        EXPENSE_LOCK_WAIT_MS sets how long to wait for it (default 10000).
         """.trimIndent()
     )
 }

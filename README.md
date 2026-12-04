@@ -24,6 +24,8 @@ decisions behind it remain the centre of the assessment.
 - Input validation and explicit, actionable error messages (unknown category
   filters and out-of-range totals are errors, never silent empty results)
 - Atomic file persistence (a temporary file is written then moved into place)
+- Concurrency safety: a directory mutex serialises simultaneous CLI processes
+  so parallel writes cannot silently overwrite each other
 
 ## Build and run
 
@@ -55,12 +57,15 @@ a reachable Gradle 8.10.2 binary distribution; the pinned version stays the same
 ```
 
 Data is stored under `./data`. Override with the `EXPENSE_DATA_DIR`
-environment variable (used by tests to stay isolated).
+environment variable (used by tests to stay isolated). Concurrent commands
+are serialised by a `.lock` sentinel in the data directory;
+`EXPENSE_LOCK_WAIT_MS` sets how long a command waits for it (default 10000 ms)
+before reporting the directory busy (exit 1).
 
 ### Useful verification tasks
 
 ```bash
-./gradlew test                       # 66 JUnit 5 tests
+./gradlew test                       # 79 JUnit 5 tests
 ./gradlew jacocoTestReport           # HTML + XML coverage report
 ./gradlew jacocoTestCoverageVerification  # enforces >= 60% instruction coverage
 ./gradlew detekt                     # static analysis
@@ -77,7 +82,7 @@ com.nuiust.setu.expenses
 ├── Ledger.kt            application service coordinating the layers
 ├── domain/              Money (integer cents), Expense (immutable value)
 ├── structure/           CategoryTree, MonthlyIndex  ← the two data structures
-├── storage/             ExpenseStore, CategoryStore (atomic writes)
+├── storage/             ExpenseStore, CategoryStore (atomic writes), DataLock
 └── cli/                 CommandParser (explicit parsing + validation)
 ```
 
@@ -108,21 +113,38 @@ reinterpreted. Exit codes: 2 = user-input error, 1 = data-file or unexpected
 error. No build outputs, data files or credentials are committed; `.gitignore`
 enforces this.
 
+**Concurrency** is handled by `DataLock`, a directory-level mutex held for the
+whole load-modify-save cycle of every data-touching command. Atomic writes
+alone prevent torn files but not lost updates: two processes could both load,
+modify and save, and the last save would silently discard the other's change.
+The mutex uses the atomic CREATE_NEW semantics of `Files.createFile` on a
+`.lock` sentinel rather than `java.nio` file locks, because a controlled
+two-JVM probe measured that `FileChannel.lock` exclusive locks did not exclude
+a second process on this platform (OpenJDK 21, Windows 11). The sentinel
+records the owner's pid and process start time; locks left by dead processes
+(or reused pids) are reclaimed immediately and unparseable locks age out, so a
+crash cannot permanently wedge the directory. Read-only commands take the
+mutex too, which also keeps a reader's open file handle from colliding with a
+writer's atomic move on Windows.
+
 ## Test and analysis results
 
 Measured on JDK 21 / Gradle 8.10.2 (see `build/reports` for full output):
 
 | Check | Result |
 |---|---|
-| `./gradlew test` | 66 tests, all passing |
-| JaCoCo instruction coverage | 76.9% (gate: ≥ 60%) |
+| `./gradlew test` | 79 tests, all passing |
+| JaCoCo instruction coverage | 81.7% (gate: ≥ 60%) |
 | `./gradlew detekt` | 0 findings |
 | `./gradlew build` | SUCCESS from a clean clone |
 
-Coverage focuses on domain logic, both data structures, persistence round-trips
-and CLI parsing. The CLI rendering layer and the `main` entry point are the
-main untested portions, which is a deliberate trade-off: they are thin and
-their behaviour is exercised manually in the demonstration.
+Coverage spans domain logic, both data structures, persistence round-trips,
+CLI parsing and the CLI entry point. `Main` exposes a testable `run(args): Int`
+seam, so the exit-code contract and lock wiring are asserted in-process, and
+`ConcurrentCliTest` launches real JVMs against a shared data directory to
+prove cross-process behaviour (parallel writes preserved, busy-directory
+rejection and recovery). The remaining untested lines are thin rendering
+branches, a deliberate trade-off given their triviality.
 
 ### Static analysis — suppressions and justification
 
@@ -158,6 +180,11 @@ No finding is suppressed without a reason; detekt runs with `maxIssues: 0`.
   recorded rather than silently ignored.
 - **Atomic writes** in the persistence layer came from treating data integrity
   as a build concern, not an afterthought.
+- **Measuring instead of assuming** paid off in the concurrency fix: a
+  two-JVM probe revealed that the platform's NIO exclusive file locks did not
+  actually exclude, which a "looks correct" implementation would have shipped
+  broken. The regression is now a cross-process integration test, not a manual
+  check.
 - **Git branches and PRs** made each change reviewable and kept the commit
   history readable as a narrative of the work.
 
@@ -182,6 +209,6 @@ Documentation and tools used:
 ## Submission contents
 
 - GitHub repository: https://github.com/1zhouhaoran1/expense-tracker-kotlin
-- Assessed tag: `v1.3.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.3.0
-- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.3.0
+- Assessed tag: `v1.4.0` — https://github.com/1zhouhaoran1/expense-tracker-kotlin/tree/v1.4.0
+- Release: https://github.com/1zhouhaoran1/expense-tracker-kotlin/releases/tag/v1.4.0
 - This PDF report, exported from the repository documentation

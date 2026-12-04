@@ -1,5 +1,40 @@
 # Changelog
 
+## v1.4.0
+
+Weekly update (week of 2026-11-30, third increment): the iceberg audit moved
+from single-process data integrity to **concurrent processes**. The class
+targeted: lost updates when two CLI processes load, modify and save the same
+data directory — atomic writes prevent torn files but not one process silently
+overwriting another's change. Reproduced against v1.3.0 first (8 parallel adds,
+all exit 0, only 2 expenses and 2 of 8 new categories persisted) and re-verified
+after the fix (8/8 preserved).
+
+### Added
+
+- `DataLock`: a directory-level mutex held for the whole load-modify-save cycle
+  of every data-touching command. It uses the atomic CREATE_NEW semantics of
+  `Files.createFile` on a `.lock` sentinel, records the owner's pid and process
+  start time, and reclaims locks left by dead processes (or reused pids) so a
+  crash cannot wedge the directory.
+- `EXPENSE_LOCK_WAIT_MS` environment variable (default 10000) controlling how
+  long a command waits for the mutex before failing with a "busy" message
+  (exit 1).
+- Cross-process integration tests that launch real JVMs against a shared data
+  directory, plus in-process tests of the CLI entry point.
+
+### Changed
+
+- `Main` gained a testable `run(args): Int` seam returning the exit code instead
+  of calling `System.exit`; `main` is now a thin wrapper. `help` no longer
+  creates the data directory.
+- Measured platform behaviour rather than assuming it: on OpenJDK 21 /
+  Windows 11, `FileChannel.lock` exclusive locks did not exclude a second
+  process (verified with a controlled two-JVM probe), so the mutex does not
+  rely on them.
+- Test suite grows from 66 to 79 tests; instruction coverage 76.9% -> 81.7%.
+- Project version 1.4.0.
+
 ## v1.3.0
 
 Weekly update (week of 2026-11-30, second increment): the iceberg audit moved
