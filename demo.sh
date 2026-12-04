@@ -37,7 +37,18 @@ echo "A mistyped category filter is rejected, not silently empty (expected exit 
 build/install/expense-tracker/bin/expense-tracker list --category fod || echo "exit=$? (expected 2)"
 
 echo
-echo "=== 6. Reports ==="
+echo "=== 6. Concurrent writes are serialised (no lost updates) ==="
+BEFORE=$(build/install/expense-tracker/bin/expense-tracker report --month 2026-11 | sed -n 's/^Expenses: //p')
+for i in 1 2 3 4; do
+  build/install/expense-tracker/bin/expense-tracker add --amount 2.50 --category dining --description "parallel-$i" --date 2026-11-22 &
+done
+wait
+AFTER=$(build/install/expense-tracker/bin/expense-tracker report --month 2026-11 | sed -n 's/^Expenses: //p')
+echo "expenses before=$BEFORE after=$AFTER (expected after = before + 4)"
+[ "$AFTER" -eq "$((BEFORE + 4))" ] && echo "concurrency check OK"
+
+echo
+echo "=== 7. Reports ==="
 echo "Tests:   build/reports/tests/test/index.html"
 echo "Coverage: build/reports/jacoco/test/html/index.html"
 echo "Analysis: build/reports/detekt/index.html"
