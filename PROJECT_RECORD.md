@@ -168,7 +168,7 @@ the persisted data itself.
   experiments now exit 1 with a one-line message naming the problem; the
   normal flow and the order-independent-load regression remain green.
 
-## Weekly update — week of 2026-11-30 (v1.4.0, third increment, committed 2026-12-03)
+## Weekly update — week of 2026-11-30 (v1.4.0, third increment, committed 2026-12-04)
 
 A third live weekly increment in the same week (PR #11). The audit moved from
 single-process data integrity (v1.3.0) to concurrent processes sharing one data
